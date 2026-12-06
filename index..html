@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>新竹市 105 年交通事故月報</title>
+<!-- 圖表函式庫：Chart.js 4.4.1 -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+/* 顏色統一用 CSS 變數管理 */
+:root{
+  --bg:#fdf8ec; --card:#fffefa; --line:#e4dccb;
+  --ink:#2b2a27; --mute:#7a756b;
+  --a1:#c0392b; --a1s:#e8a49c; --a2:#d98a1f; --a3:#4a7c74;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);line-height:1.7;
+  font-family:"Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif}
+main{max-width:960px;margin:0 auto;padding:28px 18px 48px}
+h1{font-family:"Noto Serif TC","Songti TC",serif;font-size:clamp(26px,5vw,40px);
+  margin:0 0 22px;letter-spacing:.04em}
+h2{font-size:18px;margin:0 0 12px}
+
+/* 摘要卡片與面板 */
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:22px}
+.card,.panel{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px 18px}
+.panel{margin-bottom:18px}
+.card b{display:block;font-size:32px;line-height:1.2}
+.card span{color:var(--mute);font-size:13px}
+.card.k1 b{color:var(--a1)} .card.k2 b{color:var(--a2)} .card.k3 b{color:var(--a3)}
+
+/* 圖表容器 */
+.chart{position:relative;height:260px}
+
+/* 月份按鈕與細節 */
+.months{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 14px}
+.months button{border:1px solid var(--line);background:transparent;color:var(--ink);
+  border-radius:999px;padding:5px 14px;cursor:pointer;font:inherit}
+.months button[aria-pressed="true"]{background:var(--ink);color:var(--bg)}
+.detail{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px}
+.detail div{border-left:4px solid var(--line);padding:2px 10px}
+.detail small{color:var(--mute);display:block}
+.detail strong{font-size:22px}
+
+/* 名詞說明與頁尾 */
+dl{margin:0;display:grid;gap:10px}
+dt{font-weight:700}
+dd{margin:0;color:var(--mute)}
+.note{font-size:13px;color:var(--mute);border-top:1px dashed var(--line);padding-top:12px;margin-top:6px}
+footer{color:var(--mute);font-size:12px;text-align:center;margin-top:24px}
+</style>
+</head>
+<body>
+<main>
+ <svg width="40" height="40" viewBox="0 0 40 40" style="vertical-align:middle;margin-right:10px">
+    <rect x="4"  y="20" width="8" height="16" fill="#c0392b"/>
+    <rect x="16" y="8"  width="8" height="28" fill="#d98a1f"/>
+    <rect x="28" y="14" width="8" height="22" fill="#4a7c74"/>
+  </svg>
+
+
+  <h1>新竹市 105 年交通事故月報</h1>
+
+  <!-- 四張摘要卡片：由 JavaScript 產生 -->
+  <section class="cards" id="cards"></section>
+
+  <section class="panel">
+    <h2>A1：最嚴重的事故</h2>
+    <div class="chart"><canvas id="c1" role="img" aria-label="A1 件數與受傷人數月別長條圖"></canvas></div>
+  </section>
+
+  <section class="panel">
+    <h2>A2、A3：日常的交通風險</h2>
+    <div class="chart"><canvas id="c2" role="img" aria-label="A2 與 A3 件數月別折線圖"></canvas></div>
+  </section>
+
+  <section class="panel">
+    <h2>逐月細看</h2>
+    <div class="months" id="months"></div>
+    <div class="detail" id="detail"></div>
+  </section>
+
+  <section class="panel">
+    <h2>名詞說明</h2>
+    <dl>
+      <dt>A1</dt><dd>事故發生後 24 小時內有人死亡。</dd>
+      <dt>A2</dt><dd>造成人員受傷，或 24 小時後至 30 日內死亡。</dd>
+      <dt>A3</dt><dd>只有財物損失，沒有人員傷亡。</dd>
+    </dl>
+    <p class="note">資料提醒：10 月 A2 受傷人數為 231，明顯低於其他月份（約 700～900），可能是原始資料的特殊情況或登錄誤差，解讀時請留意。</p>
+  </section>
+
+  <footer>資料來源：政府資料開放平臺．新竹市警察局 105 年每月交通事故統計</footer>
+</main>
+
+<script>
+/* ========== 【唯一和 JSON 版不同的地方：開始】 ========== */
+
+// 1. 原始資料：以 XML 純文字存放（<事故統計> 要緊貼在反引號後面）
+const raw = `<事故統計>
+  <紀錄><民國年月>10501</民國年月><A1件數>3</A1件數><A1死亡>3</A1死亡><A1受傷>0</A1受傷><A2件數>624</A2件數><A2受傷>795</A2受傷><A3件數>891</A3件數></紀錄>
+  <紀錄><民國年月>10502</民國年月><A1件數>3</A1件數><A1死亡>3</A1死亡><A1受傷>1</A1受傷><A2件數>556</A2件數><A2受傷>720</A2受傷><A3件數>762</A3件數></紀錄>
+  <紀錄><民國年月>10503</民國年月><A1件數>0</A1件數><A1死亡>0</A1死亡><A1受傷>0</A1受傷><A2件數>606</A2件數><A2受傷>769</A2受傷><A3件數>867</A3件數></紀錄>
+  <紀錄><民國年月>10504</民國年月><A1件數>3</A1件數><A1死亡>3</A1死亡><A1受傷>2</A1受傷><A2件數>540</A2件數><A2受傷>713</A2受傷><A3件數>706</A3件數></紀錄>
+  <紀錄><民國年月>10505</民國年月><A1件數>0</A1件數><A1死亡>0</A1死亡><A1受傷>0</A1受傷><A2件數>572</A2件數><A2受傷>765</A2受傷><A3件數>751</A3件數></紀錄>
+  <紀錄><民國年月>10506</民國年月><A1件數>3</A1件數><A1死亡>3</A1死亡><A1受傷>1</A1受傷><A2件數>535</A2件數><A2受傷>718</A2受傷><A3件數>788</A3件數></紀錄>
+  <紀錄><民國年月>10507</民國年月><A1件數>0</A1件數><A1死亡>0</A1死亡><A1受傷>0</A1受傷><A2件數>588</A2件數><A2受傷>780</A2受傷><A3件數>779</A3件數></紀錄>
+  <紀錄><民國年月>10508</民國年月><A1件數>1</A1件數><A1死亡>1</A1死亡><A1受傷>0</A1受傷><A2件數>566</A2件數><A2受傷>767</A2受傷><A3件數>827</A3件數></紀錄>
+  <紀錄><民國年月>10509</民國年月><A1件數>2</A1件數><A1死亡>2</A1死亡><A1受傷>0</A1受傷><A2件數>542</A2件數><A2受傷>727</A2受傷><A3件數>883</A3件數></紀錄>
+  <紀錄><民國年月>10510</民國年月><A1件數>3</A1件數><A1死亡>3</A1死亡><A1受傷>1</A1受傷><A2件數>615</A2件數><A2受傷>231</A2受傷><A3件數>817</A3件數></紀錄>
+  <紀錄><民國年月>10511</民國年月><A1件數>2</A1件數><A1死亡>2</A1死亡><A1受傷>0</A1受傷><A2件數>645</A2件數><A2受傷>868</A2受傷><A3件數>819</A3件數></紀錄>
+  <紀錄><民國年月>10512</民國年月><A1件數>3</A1件數><A1死亡>3</A1死亡><A1受傷>1</A1受傷><A2件數>690</A2件數><A2受傷>901</A2受傷><A3件數>984</A3件數></紀錄>
+</事故統計>`;
+
+// 2. 解析：用 DOMParser 把 XML 文字解析成文件物件，並檢查有沒有解析失敗
+const doc = new DOMParser().parseFromString(raw.trim(), "text/xml");
+if (doc.querySelector("parsererror")) throw new Error("XML 格式錯誤");
+
+// 3. 整理：每個 <紀錄> 變成一個物件；XML 的值都是文字，要用 Number() 轉成數字
+const data = [...doc.querySelectorAll("紀錄")].map(rec => {
+  const row = {};
+  [...rec.children].forEach(el => { row[el.tagName] = Number(el.textContent); });
+  return row;
+});
+
+/* ========== 【唯一和 JSON 版不同的地方：結束】 ========== */
+/* 從這裡開始，data 的內容和 JSON 版完全相同，後面的程式一行都不用改 */
+
+// 4. 小工具：加總某欄、千分位格式、月份標籤、讀取 CSS 變數顏色
+const sum = k => data.reduce((s, d) => s + d[k], 0);
+const fmt = n => n.toLocaleString("zh-TW");
+const labels = data.map(d => (d["民國年月"] % 100) + " 月");
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+
+// 5. 渲染摘要卡片（全部由 data 計算）
+document.getElementById("cards").innerHTML = [
+  ["k1", sum("A1件數"), "全年 A1 件數"],
+  ["k1", sum("A1死亡"), "A1 死亡人數"],
+  ["k2", sum("A2件數"), "全年 A2 件數"],
+  ["k3", sum("A3件數"), "全年 A3 件數"]
+].map(c => `<div class="card ${c[0]}"><b>${fmt(c[1])}</b><span>${c[2]}</span></div>`).join("");
+
+// 6. 渲染月份按鈕與該月細節（預設 1 月）
+const monthsEl = document.getElementById("months");
+const detailEl = document.getElementById("detail");
+
+function show(i) {
+  const d = data[i];
+  [...monthsEl.children].forEach((b, j) => b.setAttribute("aria-pressed", j === i));
+  detailEl.innerHTML = ["A1件數","A1死亡","A1受傷","A2件數","A2受傷","A3件數"]
+    .map(k => `<div><small>${k}</small><strong>${fmt(d[k])}</strong></div>`).join("");
+}
+
+labels.forEach((l, i) => {
+  const b = document.createElement("button");
+  b.textContent = l;
+  b.onclick = () => show(i);
+  monthsEl.appendChild(b);
+});
+show(0);
+
+// 7. 渲染圖表
+const ink = css("--mute"), grid = css("--line");
+const scales = {
+  x: { ticks: { color: ink }, grid: { display: false } },
+  y: { beginAtZero: true, ticks: { color: ink }, grid: { color: grid } }
+};
+const legend = { labels: { color: ink } };
+
+// A1 長條圖（Y 軸間隔為 1）
+new Chart(document.getElementById("c1"), {
+  type: "bar",
+  data: {
+    labels,
+    datasets: [
+      { label: "A1 件數", data: data.map(d => d["A1件數"]), backgroundColor: css("--a1") },
+      { label: "A1 受傷", data: data.map(d => d["A1受傷"]), backgroundColor: css("--a1s") }
+    ]
+  },
+  options: {
+    maintainAspectRatio: false,
+    plugins: { legend },
+    scales: { ...scales, y: { ...scales.y, ticks: { color: ink, stepSize: 1 } } }
+  }
+});
+
+// A2、A3 折線圖（曲線平滑）
+new Chart(document.getElementById("c2"), {
+  type: "line",
+  data: {
+    labels,
+    datasets: [
+      { label: "A2 件數", data: data.map(d => d["A2件數"]), borderColor: css("--a2"), backgroundColor: css("--a2"), tension: 0.3 },
+      { label: "A3 件數", data: data.map(d => d["A3件數"]), borderColor: css("--a3"), backgroundColor: css("--a3"), tension: 0.3 }
+    ]
+  },
+  options: { maintainAspectRatio: false, plugins: { legend }, scales }
+});
+</script>
+</body>
+</html>
